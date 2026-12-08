@@ -1,0 +1,107 @@
+VERSION ""
+
+NS_ :
+    NS_DESC_
+    CM_
+    BA_DEF_
+    BA_
+    VAL_
+    CAT_DEF_
+    CAT_
+    FILTER
+    BA_DEF_DEF_
+    EV_DATA_
+    ENVVAR_DATA_
+    SGTYPE_
+    SGTYPE_VAL_
+    BA_DEF_SGTYPE_
+    BA_SGTYPE_
+    SIG_TYPE_REF_
+    VAL_TABLE_
+    SIG_GROUP_
+    SIG_VALTYPE_
+    SIGTYPE_VALTYPE_
+    BO_TX_BU_
+    BA_DEF_REL_
+    BA_REL_
+    BA_DEF_DEF_REL_
+    BU_SG_REL_
+    BU_EV_REL_
+    BU_BO_REL_
+    SG_MUL_VAL_
+
+BS_:
+
+BU_: ECU VCU GPS SPRAY
+
+BO_ 217056256 EEC1: 8 ECU
+ SG_ EngSpeed : 0|16@1+ (0.125,0) [0|3000] "rpm" VCU
+ SG_ EngTorque : 16|8@1+ (1,-125) [-125|125] "%" VCU
+ SG_ CoolantTemp : 24|8@1+ (1,-40) [-40|150] "°C" VCU
+ SG_ Throttle : 32|8@1+ (0.4,0) [0|100] "%" VCU
+ SG_ EngineState : 40|2@1+ (1,0) [0|3] "" VCU
+ SG_ OilPressure : 48|8@1+ (4,0) [0|1000] "kPa" VCU
+BO_ 419361024 CCVS: 8 VCU
+ SG_ VehSpeed : 0|16@1+ (0.00390625,0) [0|120] "km/h" VCU
+ SG_ Brake : 16|2@1+ (1,0) [0|2] "" VCU
+ SG_ Clutch : 18|2@1+ (1,0) [0|2] "" VCU
+ SG_ Odometer : 32|32@1+ (0.001,0) [0|1000000] "km" VCU
+BO_ 418383107 Transmission: 8 VCU
+ SG_ Gear : 0|4@1+ (1,0) [0|5] "" VCU
+ SG_ OilTemp : 8|8@1+ (1,-40) [-40|150] "°C" VCU
+ SG_ OutputShaftSpeed : 16|16@1+ (0.125,0) [0|3000] "rpm" VCU
+ SG_ ClutchPressure : 32|16@1+ (0.01,0) [0|3] "MPa" VCU
+BO_ 419369120 Sprayer: 8 SPRAY
+ SG_ Pressure : 0|16@1+ (0.001,0) [0|2.5] "MPa" VCU
+ SG_ Flow : 16|16@1+ (0.1,0) [0|100] "L/min" VCU
+ SG_ TankLevel : 32|8@1+ (0.5,0) [0|100] "%" VCU
+ SG_ ValveState : 40|2@1+ (1,0) [0|3] "" VCU
+ SG_ NozzleCount : 48|8@1+ (1,0) [0|32] "" VCU
+ SG_ WindSpeed : 56|8@1+ (0.1,0) [0|20] "m/s" VCU
+BO_ 419373216 GPS_Position: 8 GPS
+ SG_ GroundSpeed : 0|16@1+ (0.01,0) [0|120] "km/h" VCU
+ SG_ Heading : 16|16@1+ (0.1,0) [0|360] "°" VCU
+ SG_ Altitude : 32|16@1+ (0.1,0) [-500|5000] "m" VCU
+ SG_ Satellites : 48|5@1+ (1,0) [0|32] "" VCU
+ SG_ FixType : 53|3@1+ (1,0) [0|3] "" VCU
+ SG_ HDOP : 56|8@1+ (0.1,0) [0|10] "" VCU
+BO_ 419377312 Alarm: 8 VCU
+ SG_ Level : 0|2@1+ (1,0) [0|3] "" VCU
+ SG_ Code : 8|8@1+ (1,0) [0|4] "" VCU
+ SG_ ActiveCount : 16|8@1+ (1,0) [0|20] "" VCU
+BO_ 801 WorkMode: 8 VCU
+ SG_ Mode : 7|4@0+ (1,0) [0|4] "" VCU
+ SG_ TargetSpeed : 15|8@0+ (0.1,0) [0|30] "km/h" VCU
+ SG_ AreaCovered : 23|32@0+ (0.1,0) [0|100000] "m2" VCU
+ SG_ BatteryVoltage : 55|8@0+ (0.1,0) [0|40] "V" VCU
+ SG_ WorkHours : 63|8@0+ (0.01,0) [0|1000] "h" VCU
+
+CM_ BO_ 217056256 "发动机转速、负荷、水温";
+CM_ SG_ 217056256 EngSpeed "曲轴转速，0.125 rpm/bit，J1939 常用写法";
+CM_ BO_ 419361024 "车速、制动、离合、里程";
+CM_ SG_ 419361024 VehSpeed "车速，1/256 km/h 每 bit";
+CM_ BO_ 418383107 "变速箱挡位、油温、输出轴转速、离合压力";
+CM_ BO_ 419369120 "喷洒系统：压力、流量、药箱液位、阀门状态";
+CM_ BO_ 419373216 "GPS 定位：地速、航向、海拔、卫星数、定位质量";
+CM_ BO_ 419377312 "声光报警：等级和故障码";
+CM_ BO_ 801 "整车工作模式，Motorola 字节序";
+
+
+VAL_ 217056256 EngineState 0 "停机" 1 "怠速" 2 "运行" 3 "故障" ;
+VAL_ 419361024 Brake 0 "松开" 1 "踩下" 2 "故障" ;
+VAL_ 419361024 Clutch 0 "松开" 1 "踩下" 2 "故障" ;
+VAL_ 418383107 Gear 0 "空挡" 1 "一挡" 2 "二挡" 3 "三挡" 4 "四挡" 5 "倒挡" ;
+VAL_ 419369120 ValveState 0 "关闭" 1 "喷洒" 2 "清洗" 3 "故障" ;
+VAL_ 419373216 FixType 0 "无定位" 1 "2D" 2 "3D" 3 "RTK" ;
+VAL_ 419377312 Level 0 "正常" 1 "提示" 2 "警告" 3 "严重" ;
+VAL_ 419377312 Code 0 "无" 1 "药箱液位低" 2 "喷洒压力异常" 3 "发动机水温高" 4 "GPS丢星" ;
+VAL_ 801 Mode 0 "待机" 1 "行走" 2 "喷洒" 3 "清洗" 4 "故障" ;
+
+
+BA_ "GenMsgCycleTime" BO_ 217056256 50;
+BA_ "GenMsgCycleTime" BO_ 419361024 100;
+BA_ "GenMsgCycleTime" BO_ 418383107 100;
+BA_ "GenMsgCycleTime" BO_ 419369120 200;
+BA_ "GenMsgCycleTime" BO_ 419373216 1000;
+BA_ "GenMsgCycleTime" BO_ 419377312 1000;
+BA_ "GenMsgCycleTime" BO_ 801 500;

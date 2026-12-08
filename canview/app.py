@@ -1,0 +1,46 @@
+# -*- coding: utf-8 -*-
+"""程序入口。直接 python -m canview 或 python run.py。"""
+from __future__ import annotations
+
+import os
+import sys
+
+from PyQt5 import QtCore, QtWidgets
+
+import pyqtgraph as pg
+
+from .ui_main import MainWindow
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv if argv is None else argv)
+    QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling, True)
+    QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps, True)
+
+    app = QtWidgets.QApplication(argv)
+    app.setOrganizationName('CANViewer')
+    app.setApplicationName('CANViewer')
+    app.setApplicationDisplayName('CAN 信号分析仪')
+
+    font = app.font()
+    font.setFamily('Microsoft YaHei UI')
+    font.setPointSize(9)
+    app.setFont(font)
+
+    pg.setConfigOptions(antialias=False, background='w', foreground='#222222')
+
+    window = MainWindow()
+    window.show()
+
+    files = [arg for arg in argv[1:] if os.path.isfile(arg)]
+    asc = [path for path in files if path.lower().endswith('.asc')]
+    dbc = [path for path in files if path.lower().endswith('.dbc')]
+    for path in dbc:
+        window._load_dbc_file(path, quiet=True)
+    if asc:
+        QtCore.QTimer.singleShot(0, lambda: window._start_loading(asc, append=False))
+    return app.exec_()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

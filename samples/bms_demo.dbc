@@ -1,0 +1,97 @@
+VERSION ""
+
+NS_ :
+    NS_DESC_
+    CM_
+    BA_DEF_
+    BA_
+    VAL_
+    CAT_DEF_
+    CAT_
+    FILTER
+    BA_DEF_DEF_
+    EV_DATA_
+    ENVVAR_DATA_
+    SGTYPE_
+    SGTYPE_VAL_
+    BA_DEF_SGTYPE_
+    BA_SGTYPE_
+    SIG_TYPE_REF_
+    VAL_TABLE_
+    SIG_GROUP_
+    SIG_VALTYPE_
+    SIGTYPE_VALTYPE_
+    BO_TX_BU_
+    BA_DEF_REL_
+    BA_REL_
+    BA_DEF_DEF_REL_
+    BU_SG_REL_
+    BU_EV_REL_
+    BU_BO_REL_
+    SG_MUL_VAL_
+
+BS_:
+
+BU_: BMS CHG VCU
+
+BO_ 419365364 BMS_Pack: 8 BMS
+ SG_ PackVoltage : 0|16@1+ (0.1,0) [0|1000] "V" VCU
+ SG_ PackCurrent : 16|16@1- (0.1,0) [-500|500] "A" VCU
+ SG_ SOC : 32|8@1+ (0.4,0) [0|100] "%" VCU
+ SG_ SOH : 40|8@1+ (1,0) [0|100] "%" VCU
+ SG_ TempMax : 48|8@1+ (1,-40) [-40|125] "°C" VCU
+ SG_ TempMin : 56|8@1+ (1,-40) [-40|125] "°C" VCU
+BO_ 419365620 BMS_Status: 8 BMS
+ SG_ ChargeState : 0|4@1+ (1,0) [0|4] "" VCU
+ SG_ ContactorState : 4|2@1+ (1,0) [0|2] "" VCU
+ SG_ FaultCode : 8|8@1+ (1,0) [0|5] "" VCU
+ SG_ ChargeMode : 16|2@1+ (1,0) [0|3] "" VCU
+ SG_ AllowedCurrent : 24|16@1+ (0.1,0) [0|500] "A" VCU
+ SG_ RemainMin : 40|16@1+ (1,0) [0|1440] "min" VCU
+BO_ 419365876 BMS_Cell: 8 BMS
+ SG_ CellGroup M : 0|8@1+ (1,0) [0|3] "" VCU
+ SG_ Cell1 m0 : 8|12@1+ (0.001,0) [0|5] "V" VCU
+ SG_ Cell2 m0 : 20|12@1+ (0.001,0) [0|5] "V" VCU
+ SG_ Cell3 m0 : 32|12@1+ (0.001,0) [0|5] "V" VCU
+ SG_ Cell4 m0 : 44|12@1+ (0.001,0) [0|5] "V" VCU
+ SG_ Cell5 m1 : 8|12@1+ (0.001,0) [0|5] "V" VCU
+ SG_ Cell6 m1 : 20|12@1+ (0.001,0) [0|5] "V" VCU
+ SG_ Cell7 m1 : 32|12@1+ (0.001,0) [0|5] "V" VCU
+ SG_ Cell8 m1 : 44|12@1+ (0.001,0) [0|5] "V" VCU
+ SG_ Temp1 m2 : 8|8@1+ (1,-40) [-40|125] "°C" VCU
+ SG_ Temp2 m2 : 16|8@1+ (1,-40) [-40|125] "°C" VCU
+ SG_ Temp3 m2 : 24|8@1+ (1,-40) [-40|125] "°C" VCU
+ SG_ Temp4 m2 : 32|8@1+ (1,-40) [-40|125] "°C" VCU
+ SG_ BalanceMask m3 : 8|16@1+ (1,0) [0|65535] "" VCU
+ SG_ CellDiff m3 : 24|16@1+ (0.001,0) [0|1] "V" VCU
+BO_ 217056244 Charger: 8 CHG
+ SG_ OutputVoltage : 0|16@1+ (0.1,0) [0|1000] "V" BMS
+ SG_ OutputCurrent : 16|16@1+ (0.1,0) [0|500] "A" BMS
+ SG_ ChargerState : 32|4@1+ (1,0) [0|4] "" BMS
+ SG_ ChargePower : 40|16@1+ (0.01,0) [0|200] "kW" BMS
+ SG_ ChargerTemp : 56|8@1+ (1,-40) [-40|125] "°C" BMS
+
+CM_ BO_ 419365364 "电池包总览：总压、电流、SOC、SOH、温度";
+CM_ SG_ 419365364 PackVoltage "电池包总电压，0.1 V/bit";
+CM_ SG_ 419365364 PackCurrent "电池包电流，放电为负，0.1 A/bit";
+CM_ SG_ 419365364 SOC "剩余电量，0.4%/bit";
+CM_ BO_ 419365620 "电池状态：充电阶段、接触器、故障码";
+CM_ SG_ 419365620 FaultCode "当前最高等级故障，0 表示正常";
+CM_ BO_ 419365876 "单体信息，按 CellGroup 复用：0/1 为电压组，2 为温度组，3 为均衡状态";
+CM_ SG_ 419365876 CellGroup "复用开关：0 第1组电压，1 第2组电压，2 温度，3 均衡";
+CM_ BO_ 217056244 "充电机输出数据";
+CM_ SG_ 217056244 ChargePower "充电功率，0.01 kW/bit";
+
+
+VAL_ 419365620 ChargeState 0 "待机" 1 "充电中" 2 "已充满" 3 "故障" 4 "放电" ;
+VAL_ 419365620 ContactorState 0 "断开" 1 "闭合" 2 "故障" ;
+VAL_ 419365620 FaultCode 0 "无故障" 1 "电池过压" 2 "电池欠压" 3 "温度过高" 4 "绝缘故障" 5 "通信超时" ;
+VAL_ 419365620 ChargeMode 0 "未充电" 1 "恒流" 2 "恒压" 3 "涓流" ;
+VAL_ 419365876 CellGroup 0 "第1组电压" 1 "第2组电压" 2 "温度组" 3 "均衡状态" ;
+VAL_ 217056244 ChargerState 0 "未连接" 1 "握手" 2 "充电中" 3 "已充满" 4 "故障" ;
+
+
+BA_ "GenMsgCycleTime" BO_ 419365364 100;
+BA_ "GenMsgCycleTime" BO_ 419365620 200;
+BA_ "GenMsgCycleTime" BO_ 419365876 1000;
+BA_ "GenMsgCycleTime" BO_ 217056244 500;

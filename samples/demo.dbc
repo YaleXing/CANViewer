@@ -1,0 +1,35 @@
+VERSION ""
+NS_ :
+BS_:
+BU_: ECU Tester
+
+BO_ 256 DemoMsg: 8 ECU
+ SG_ Speed : 0|16@1+ (0.1,0) [0|250] "km/h" Tester
+ SG_ Voltage : 16|12@1+ (0.01,0) [0|40] "V" Tester
+ SG_ Temperature : 28|12@1- (0.1,-40) [-40|100] "℃" Tester
+ SG_ Gear : 40|4@1+ (1,0) [0|15] "" Tester
+ SG_ Brake : 44|1@1+ (1,0) [0|1] "" Tester
+ SG_ MuxSwitch M : 45|2@1+ (1,0) [0|3] "" Tester
+ SG_ Mux0Value m0 : 48|8@1+ (1,0) [0|255] "" Tester
+ SG_ Mux1Value m1 : 56|8@1+ (0.5,0) [0|127.5] "" Tester
+
+BO_ 512 MotorolaMsg: 8 ECU
+ SG_ BigEndian16 : 7|16@0+ (1,0) [0|65535] "" Tester
+ SG_ SignedMotorola : 23|16@0- (0.1,0) [-3276.8|3276.7] "" Tester
+
+BO_ 2566885605 ExtMsg: 8 ECU
+ SG_ Counter : 0|8@1+ (1,0) [0|255] "" Tester
+ SG_ RollingCounter : 8|4@1+ (1,0) [0|15] "" Tester
+ SG_ Checksum : 16|8@1+ (1,0) [0|255] "" Tester
+
+CM_ BO_ 256 "整车状态报文，10ms 周期";
+CM_ SG_ 256 Speed "车速，来自轮速";
+CM_ SG_ 256 Temperature "冷却液温度";
+CM_ SG_ 512 BigEndian16 "Motorola 大端测试";
+CM_ SG_ 2566885605 Counter "计数器";
+VAL_ 256 Gear 0 "空挡" 1 "一挡" 2 "二挡" 3 "三挡" 4 "四挡" 5 "倒挡" ;
+VAL_ 256 MuxSwitch 0 "模式A" 1 "模式B" ;
+VAL_ 256 Brake 0 "松开" 1 "踩下" ;
+BA_ "GenMsgCycleTime" BO_ 256 10;
+BA_ "GenMsgCycleTime" BO_ 512 100;
+BA_ "GenMsgCycleTime" BO_ 2566885605 100;
