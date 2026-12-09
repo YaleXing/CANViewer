@@ -108,5 +108,5 @@ samples/
 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)（见 `LICENSE`）：
 
 - 个人学习、研究、试验、业余项目、教学、政府/公益机构等**非商业用途**免费使用；
-- **商业用途需另行授权**，请联系作者；
+- **商业用途需另行授权**，请联系作者：yalexb@qq.com；
 - 分发时须保留版权声明和许可证条款；软件按原样提供，作者不承担担保和赔偿责任。
