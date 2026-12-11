@@ -33,7 +33,7 @@ def main(argv=None) -> int:
     window.show()
 
     files = [arg for arg in argv[1:] if os.path.isfile(arg)]
-    asc = [path for path in files if path.lower().endswith('.asc')]
+    asc = [path for path in files if path.lower().endswith(('.asc', '.blf'))]
     dbc = [path for path in files if path.lower().endswith('.dbc')]
     for path in dbc:
         window._load_dbc_file(path, quiet=True)

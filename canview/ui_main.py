@@ -515,7 +515,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 return
         files, _ = QtWidgets.QFileDialog.getOpenFileNames(
             self, '选择 CAN 记录', self.last_dir,
-            'CAN 记录 (*.asc *.ASC *.txt *.log);;所有文件 (*.*)')
+            'CAN 记录 (*.asc *.ASC *.blf *.BLF *.txt *.log);;所有文件 (*.*)')
         if not files:
             return
         self.last_dir = os.path.dirname(files[0])
@@ -573,7 +573,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def dropEvent(self, event):
         paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
-        asc = [p for p in paths if p.lower().endswith('.asc')]
+        asc = [p for p in paths if p.lower().endswith(('.asc', '.blf'))]
         dbc = [p for p in paths if p.lower().endswith('.dbc')]
         added = 0
         for path in dbc:
@@ -587,7 +587,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 self._add_recent(asc[0])
                 self._start_loading(asc, append=False)
         elif not dbc:
-            self.statusBar().showMessage('只支持拖入 .asc 记录和 .dbc 文件', 4000)
+            self.statusBar().showMessage('只支持拖入 .asc/.blf 记录和 .dbc 文件', 4000)
         event.acceptProposedAction()
 
     def _on_load_progress(self, done, total, text):
@@ -618,8 +618,8 @@ class MainWindow(QtWidgets.QMainWindow):
             box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Warning, '没有解析到数据',
                                         '文件里没有找到可识别的 CAN 帧。', parent=self)
             box.setInformativeText(
-                '确认文件是 Vector ASC 格式（文本）。\n'
-                'BLF、MDF、CSV 等其他格式目前不支持。\n\n'
+                '确认文件是 Vector ASC（文本）或 BLF 格式。\n'
+                'MDF、TRC、CSV 等其他格式目前不支持。\n\n'
                 '无法识别的行：%s' % format(unknown, ','))
             box.exec_()
         if self.store.frame_count:

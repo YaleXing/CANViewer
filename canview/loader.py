@@ -8,17 +8,20 @@ import traceback
 from PyQt5 import QtCore
 
 from .asc import AscReader, parse_date_line
+from .blf import BlfReader, parse_file_header
 from .store import FileInfo, FrameStore
 from .utils import natural_key
 
 
 def probe_start_datetime(path: str):
-    """只读文件头，取出 date 行。分段文件名不可靠时用它排先后。"""
+    """只读文件头，取出起始时间。ASC 看 date 行，BLF 看 SYSTEMTIME。"""
     try:
         with open(path, 'rb') as fh:
             head = fh.read(128 * 1024)
     except OSError:
         return None
+    if head[:4] == b'LOGG':
+        return parse_file_header(head)[1]
     for line in head.splitlines():
         if line.startswith(b'\xef\xbb\xbf'):
             line = line[3:]
@@ -26,6 +29,18 @@ def probe_start_datetime(path: str):
         if line.startswith(b'date'):
             return parse_date_line(line)
     return None
+
+
+def open_reader(path: str, progress=None, cancel=None):
+    """按文件头选解析器：LOGG 是 BLF，其余按文本 ASC 读。"""
+    try:
+        with open(path, 'rb') as fh:
+            magic = fh.read(4)
+    except OSError:
+        magic = b''
+    if magic == b'LOGG':
+        return BlfReader(path, progress=progress, cancel=cancel)
+    return AscReader(path, progress=progress, cancel=cancel)
 
 
 def sort_recordings(paths: list[str]) -> list[tuple[str, object]]:
@@ -96,7 +111,7 @@ class Loader(QtCore.QThread):
                     _idx + 1, len(files), _name, format(frames, ','))
                 self.progress.emit(_base + pos, total, text)
 
-            reader = AscReader(path, progress=on_progress, cancel=lambda: self._cancel)
+            reader = open_reader(path, progress=on_progress, cancel=lambda: self._cancel)
             first_t = None
             last_t = None
             for batch in reader:

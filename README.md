@@ -5,7 +5,7 @@
 
 ## 功能
 
-- 读取 Vector ASC（经典帧、CAN FD、扩展帧、多通道、远程帧/错误帧自动跳过；兼容 BOM、`0x` 前缀 ID、`base hex/dec`、相对时间戳）
+- 读取 Vector ASC 和 BLF（经典帧、CAN FD、扩展帧、多通道、远程帧/错误帧自动跳过；ASC 兼容 BOM、`0x` 前缀 ID、`base hex/dec`、相对时间戳）
 - 同时加载多个 DBC，报文和信号自动匹配；DBC 里带 `0x` 前缀的十六进制 ID 也能识别
 - 报文列表：通道、ID、名称、帧数、实际周期、DLC，可按任意列排序
 - 信号表：原始值、物理值、枚举文字、单位、范围、注释；多路复用按当前开关值显示
@@ -13,8 +13,8 @@
 - 双游标：A/B 两点的时间、各信号值、差值
 - 曲线抽稀：只画可见时间段，按像素取 min/max，百万帧也不卡
 - 导出 CSV：整个记录 / 当前可见区 / 自定义时间段，可选原始值列，UTF-8 BOM 或 GBK
-- 分段记录：按文件头 `date` 自动对齐，时间连续；同日期文件按文件名顺序拼接
-- 直接把 `.asc` / `.dbc` 拖进窗口，或拖到 exe 图标上打开
+- 分段记录：按文件头起始时间自动对齐，时间连续；同日期文件按文件名顺序拼接
+- 直接把 `.asc` / `.blf` / `.dbc` 拖进窗口，或拖到 exe 图标上打开
 - 记住上次的 DBC、窗口布局、最近打开的文件
 
 ## 运行
@@ -56,17 +56,17 @@ build_exe.bat
 
 | 项目 | 支持 |
 | --- | --- |
-| 记录格式 | Vector ASC（文本，v7/v8/v9 常见写法，支持 BOM、`0x` 前缀 ID） |
+| 记录格式 | Vector ASC（文本，v7/v8/v9 常见写法，支持 BOM、`0x` 前缀 ID）、Vector BLF（二进制，含 zlib 压缩容器） |
 | 帧类型 | 经典 CAN、CAN FD、标准帧、扩展帧、多通道 |
 | 时间戳 | 绝对 / 相对（`timestamps relative`），ID 基数 hex / dec |
 | DBC 位序 | Intel（@1）、Motorola（@0） |
 | DBC ID | 十进制、`0x` 十六进制、bit31 扩展标记 |
 | 信号类型 | 无符号、有符号、枚举、IEEE float32/float64 |
 | 多路复用 | 基础复用（`M` / `m0` / `m0M`）；`SG_MUL_VAL_` 扩展复用暂不支持 |
-| 暂不支持 | BLF、MDF、CSV 记录、CANas 工程文件、实时采集、UDS |
+| 暂不支持 | MDF、TRC、CSV 记录、CANas 工程文件、实时采集、UDS |
 
-如果打开后提示"没有解析到数据"，先确认文件是文本 ASC（用记事本打开能看到
-`0.025000 1 12345678x Rx d 8 ...` 这样的行），而不是二进制 BLF。
+如果打开后提示"没有解析到数据"，先确认文件是 ASC（文本）或 BLF（二进制）：
+ASC 用记事本打开能看到 `0.025000 1 12345678x Rx d 8 ...` 这样的行，BLF 开头是 `LOGG`。
 
 ## 性能
 
@@ -80,6 +80,7 @@ build_exe.bat
 ```
 canview/
   asc.py       ASC 解析（字节进，numpy 列出）
+  blf.py       BLF 二进制解析（LOBJ 对象、压缩容器）
   dbc.py       DBC 解析
   decode.py    位提取和物理值换算
   store.py     按报文分列存数据
@@ -94,7 +95,18 @@ samples/
   make_demo.py                        入门演示生成脚本
   make_demos.py                       上面两套场景的生成脚本
   preview_*.png                       对应界面截图
+tests/
+  run_all.py   依次运行全部回归脚本
+  test_*.py    ASC / BLF / DBC / CSV 导出测试
 ```
+
+## 测试
+
+```bat
+python tests\run_all.py
+```
+
+测试脚本自包含，不依赖仓库外的文件，也可以单独跑，比如 `python tests\test_blf.py`。
 
 ## 已知限制
 
