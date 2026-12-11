@@ -13,6 +13,7 @@ from .dbc import Database, Message
 from .decode import decode_signal, latest_values, mux_signal, extract_raw, to_int, to_phys, values_at
 from .loader import Loader
 from .store import FrameStore
+from .ui_csv import CsvImportDialog
 from .ui_plot import PlotPanel
 from .utils import format_bytes, format_span, format_time, format_value
 
@@ -561,12 +562,25 @@ class MainWindow(QtWidgets.QMainWindow):
                 return
         files, _ = QtWidgets.QFileDialog.getOpenFileNames(
             self, '选择 CAN 记录', self.last_dir,
-            'CAN 记录 (*.asc *.ASC *.blf *.BLF *.txt *.log);;所有文件 (*.*)')
+            'CAN 记录 (*.asc *.ASC *.blf *.BLF *.trc *.TRC *.csv *.CSV *.txt *.log);;所有文件 (*.*)')
         if not files:
+            return
+        csv_options = self._ask_csv_options(files)
+        if csv_options is False:
             return
         self.last_dir = os.path.dirname(files[0])
         self._add_recent(files[0])
-        self._start_loading(files, append)
+        self._start_loading(files, append, csv_options)
+
+    def _ask_csv_options(self, files):
+        """选了 CSV 先弹列映射对话框。返回 CsvOptions、None（没有 CSV）或 False（取消）。"""
+        csv_paths = [p for p in files if p.lower().endswith('.csv')]
+        if not csv_paths:
+            return None
+        dialog = CsvImportDialog(csv_paths[0], self)
+        if dialog.exec_() != QtWidgets.QDialog.Accepted:
+            return False
+        return dialog.options
 
     def open_recordings(self):
         self._ask_open(append=False)
@@ -577,7 +591,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._ask_open(append=True)
 
-    def _start_loading(self, paths: list[str], append: bool):
+    def _start_loading(self, paths: list[str], append: bool, csv_options=None):
         if self.loader is not None and self.loader.isRunning():
             return
         store = self.store if append else FrameStore()
@@ -587,7 +601,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.sig_table.setRowCount(0)
             self.lbl_message.setText('正在读取...')
 
-        self.loader = Loader(paths, store, self)
+        self.loader = Loader(paths, store, self, csv_options=csv_options)
         self.loader.progress.connect(self._on_load_progress)
         self.loader.done.connect(self._on_load_done)
         self.loader.failed.connect(self._on_load_failed)
@@ -619,7 +633,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def dropEvent(self, event):
         paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
-        asc = [p for p in paths if p.lower().endswith(('.asc', '.blf'))]
+        asc = [p for p in paths if p.lower().endswith(('.asc', '.blf', '.trc', '.csv'))]
         dbc = [p for p in paths if p.lower().endswith('.dbc')]
         added = 0
         for path in dbc:
@@ -630,10 +644,12 @@ class MainWindow(QtWidgets.QMainWindow):
             if self.loader is not None and self.loader.isRunning():
                 self.statusBar().showMessage('正在读文件，等读完再拖入记录', 4000)
             else:
-                self._add_recent(asc[0])
-                self._start_loading(asc, append=False)
+                csv_options = self._ask_csv_options(asc)
+                if csv_options is not False:
+                    self._add_recent(asc[0])
+                    self._start_loading(asc, append=False, csv_options=csv_options)
         elif not dbc:
-            self.statusBar().showMessage('只支持拖入 .asc/.blf 记录和 .dbc 文件', 4000)
+            self.statusBar().showMessage('只支持拖入 .asc/.blf/.trc/.csv 记录和 .dbc 文件', 4000)
         event.acceptProposedAction()
 
     def _on_load_progress(self, done, total, text):

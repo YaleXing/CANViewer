@@ -5,7 +5,7 @@
 
 ## 功能
 
-- 读取 Vector ASC 和 BLF（经典帧、CAN FD、扩展帧、多通道、远程帧/错误帧自动跳过；ASC 兼容 BOM、`0x` 前缀 ID、`base hex/dec`、相对时间戳）
+- 读取 Vector ASC、Vector BLF、PEAK TRC 和通用 CSV（经典帧、CAN FD、扩展帧、多通道、远程帧/错误帧自动跳过；ASC 兼容 BOM、`0x` 前缀 ID、`base hex/dec`、相对时间戳；CSV 可自选分隔符和列映射）
 - 同时加载多个 DBC，报文和信号自动匹配；DBC 里带 `0x` 前缀的十六进制 ID 也能识别
 - 报文列表：通道、ID、名称、帧数、实际周期、DLC，可按任意列排序
 - 信号表：原始值、物理值、枚举文字、单位、范围、注释；多路复用按当前开关值显示
@@ -39,7 +39,8 @@ build_exe.bat
 
 ## 使用步骤
 
-1. `文件 → 打开记录`，选一个或多个 `.asc`（分段文件可以一次全选）。也可以直接把文件拖进窗口。
+1. `文件 → 打开记录`，选一个或多个记录文件（分段文件可以一次全选）。也可以直接把文件拖进窗口。
+   支持 `.asc`、`.blf`、`.trc`、`.csv`；CSV 会先弹列映射对话框。
 2. `协议 → 加载 DBC`，选对应的 `.dbc`，可以选多个。
    如果记录同目录下有同名 `.dbc`，打开记录时会自动加载。
 3. 左边点报文，下边看信号当前值；勾选信号前面的框，右边出曲线。
@@ -57,17 +58,17 @@ build_exe.bat
 
 | 项目 | 支持 |
 | --- | --- |
-| 记录格式 | Vector ASC（文本，v7/v8/v9 常见写法，支持 BOM、`0x` 前缀 ID）、Vector BLF（二进制，含 zlib 压缩容器） |
+| 记录格式 | Vector ASC（文本）、Vector BLF（二进制）、PEAK TRC（1.0/1.1/1.3/2.0/2.1）、通用 CSV（列映射） |
 | 帧类型 | 经典 CAN、CAN FD、标准帧、扩展帧、多通道 |
 | 时间戳 | 绝对 / 相对（`timestamps relative`），ID 基数 hex / dec |
 | DBC 位序 | Intel（@1）、Motorola（@0） |
 | DBC ID | 十进制、`0x` 十六进制、bit31 扩展标记 |
 | 信号类型 | 无符号、有符号、枚举、IEEE float32/float64 |
 | 多路复用 | 基础复用（`M` / `m0` / `m0M`）；`SG_MUL_VAL_` 扩展复用暂不支持 |
-| 暂不支持 | MDF、TRC、CSV 记录、CANas 工程文件、实时采集、UDS |
+| 暂不支持 | MDF、CANas 工程文件、实时采集、UDS |
 
-如果打开后提示"没有解析到数据"，先确认文件是 ASC（文本）或 BLF（二进制）：
-ASC 用记事本打开能看到 `0.025000 1 12345678x Rx d 8 ...` 这样的行，BLF 开头是 `LOGG`。
+如果打开后提示"没有解析到数据"，先确认文件格式：ASC/TRC 是文本（记事本能看到
+`0.025000 1 12345678x Rx d 8 ...` 这样的行），BLF 开头是 `LOGG`，CSV 需要在导入对话框里选对列。
 
 ## 性能
 
@@ -82,11 +83,14 @@ ASC 用记事本打开能看到 `0.025000 1 12345678x Rx d 8 ...` 这样的行�
 canview/
   asc.py       ASC 解析（字节进，numpy 列出）
   blf.py       BLF 二进制解析（LOBJ 对象、压缩容器）
+  trc.py       PEAK TRC 解析（1.x / 2.x 列布局）
+  csv_log.py   通用 CSV 列映射解析
   dbc.py       DBC 解析
   decode.py    位提取和物理值换算
   store.py     按报文分列存数据
   loader.py    后台读文件、分段对齐
   ui_plot.py   曲线、游标、抽稀
+  ui_csv.py    CSV 导入对话框（分隔符、列映射、预览）
   ui_main.py   主窗口、信号表、导出
   app.py       程序入口
 samples/

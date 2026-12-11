@@ -9,12 +9,14 @@ from PyQt5 import QtCore
 
 from .asc import AscReader, parse_date_line
 from .blf import BlfReader, parse_file_header
+from .csv_log import CsvOptions, CsvReader, sniff_csv
 from .store import FileInfo, FrameStore
+from .trc import TrcReader, start_datetime_from_header
 from .utils import natural_key
 
 
 def probe_start_datetime(path: str):
-    """只读文件头，取出起始时间。ASC 看 date 行，BLF 看 SYSTEMTIME。"""
+    """只读文件头，取出起始时间。ASC 看 date 行，BLF 看 SYSTEMTIME，TRC 看 $STARTTIME。"""
     try:
         with open(path, 'rb') as fh:
             head = fh.read(128 * 1024)
@@ -28,18 +30,25 @@ def probe_start_datetime(path: str):
         line = line.lstrip()
         if line.startswith(b'date'):
             return parse_date_line(line)
-    return None
+    return start_datetime_from_header(head)
 
 
-def open_reader(path: str, progress=None, cancel=None):
-    """按文件头选解析器：LOGG 是 BLF，其余按文本 ASC 读。"""
+def open_reader(path: str, progress=None, cancel=None, csv_options=None):
+    """按文件头和扩展名选解析器：BLF / TRC / CSV / ASCII 文本。"""
     try:
         with open(path, 'rb') as fh:
             magic = fh.read(4)
     except OSError:
         magic = b''
+    lower = path.lower()
     if magic == b'LOGG':
         return BlfReader(path, progress=progress, cancel=cancel)
+    if lower.endswith('.trc'):
+        return TrcReader(path, progress=progress, cancel=cancel)
+    if lower.endswith('.csv'):
+        if csv_options is None:
+            csv_options = sniff_csv(path).options
+        return CsvReader(path, csv_options, progress=progress, cancel=cancel)
     return AscReader(path, progress=progress, cancel=cancel)
 
 
@@ -58,10 +67,12 @@ class Loader(QtCore.QThread):
     done = QtCore.pyqtSignal(object, bool)       # store, 是否被取消
     failed = QtCore.pyqtSignal(str)
 
-    def __init__(self, paths: list[str], store: FrameStore | None = None, parent=None):
+    def __init__(self, paths: list[str], store: FrameStore | None = None, parent=None,
+                 csv_options: CsvOptions | None = None):
         super().__init__(parent)
         self.paths = list(paths)
         self.store = store if store is not None else FrameStore()
+        self.csv_options = csv_options
         self._cancel = False
         self.new_frames = 0
         self.new_unknown = 0
@@ -111,7 +122,9 @@ class Loader(QtCore.QThread):
                     _idx + 1, len(files), _name, format(frames, ','))
                 self.progress.emit(_base + pos, total, text)
 
-            reader = open_reader(path, progress=on_progress, cancel=lambda: self._cancel)
+            reader = open_reader(path, progress=on_progress,
+                                 cancel=lambda: self._cancel,
+                                 csv_options=self.csv_options)
             first_t = None
             last_t = None
             for batch in reader:
