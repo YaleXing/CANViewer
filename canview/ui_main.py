@@ -14,6 +14,7 @@ from .decode import decode_signal, latest_values, mux_signal, extract_raw, to_in
 from .loader import Loader
 from .store import FrameStore
 from .ui_csv import CsvImportDialog
+from .ui_j1939 import J1939Dialog
 from .ui_plot import PlotPanel
 from .utils import format_bytes, format_span, format_time, format_value
 
@@ -374,6 +375,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self.act_clear_dbc = QtWidgets.QAction('卸载全部 DBC', self)
         self.act_clear_dbc.triggered.connect(self.clear_dbc)
         m_dbc.addAction(self.act_clear_dbc)
+        m_dbc.addSeparator()
+        self.act_j1939 = QtWidgets.QAction('J1939 报文...', self)
+        self.act_j1939.triggered.connect(self.show_j1939)
+        m_dbc.addAction(self.act_j1939)
 
         m_view = menubar.addMenu('视图(&V)')
         m_view.addAction(self.act_cursor)
@@ -895,6 +900,14 @@ class MainWindow(QtWidgets.QMainWindow):
         t0, t1 = self.store.span(key)
         if t1 > t0:
             self.plot_panel.focus_time(t0, t1)
+
+    # ------------------------------------------------------------------ J1939
+    def show_j1939(self):
+        if not self.store.frame_count:
+            self.statusBar().showMessage('先打开记录', 4000)
+            return
+        dialog = J1939Dialog(self.store, self.db, self)
+        dialog.exec_()
 
     # ------------------------------------------------------------------ 回放
     def _play_range(self):

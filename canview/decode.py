@@ -193,3 +193,9 @@ def values_at(store, key, msg: Message, t: float) -> dict[str, tuple[int, float,
     if index < 0:
         return {}
     return _values_from_row(store.data(key)[index:index + 1], msg)
+
+
+def values_from_payload(msg: Message, data: bytes) -> dict[str, tuple[int, float, bool]]:
+    """一帧原始字节按报文定义解码，J1939 重组报文和 CSV 预览都用。"""
+    row = np.frombuffer(bytes(data), dtype=np.uint8).reshape(1, -1)
+    return _values_from_row(row, msg)

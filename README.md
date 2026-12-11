@@ -15,6 +15,7 @@
 - 回放：播放/暂停、0.1x~10x 倍速、拖时间条跳转，信号表跟着显示该时刻的值
 - 曲线只画可见区，按像素取 min/max，百万帧也不卡
 - 导出 CSV：整段、可见区或自定义时间段，可选原始值列，UTF-8 BOM 或 GBK
+- J1939：按 PGN 汇总报文（含 TP 多帧重组），选中 PGN 看明细和 DBC 解码
 - 分段记录按文件头时间自动对齐，同一天的文件按文件名顺序拼接
 - 文件可以拖进窗口，也可以拖到 exe 图标上；上次的 DBC、窗口布局和最近文件会记住
 
@@ -85,12 +86,14 @@ canview/
   blf.py       BLF 二进制解析（LOBJ 对象、压缩容器）
   trc.py       PEAK TRC 解析（1.x / 2.x 列布局）
   csv_log.py   通用 CSV 列映射解析
+  j1939.py     J1939 PGN 解析、TP 多帧重组
   dbc.py       DBC 解析
   decode.py    位提取和物理值换算
   store.py     按报文分列存数据
   loader.py    后台读文件、分段对齐
   ui_plot.py   曲线、游标、抽稀
   ui_csv.py    CSV 导入对话框（分隔符、列映射、预览）
+  ui_j1939.py  J1939 报文浏览（PGN 汇总 + 明细）
   ui_main.py   主窗口、信号表、导出
   app.py       程序入口
 samples/
@@ -102,7 +105,7 @@ samples/
   preview_*.png                       对应界面截图
 tests/
   run_all.py   依次运行全部回归脚本
-  test_*.py    ASC / BLF / TRC / CSV / DBC / CSV 导出测试
+  test_*.py    ASC / BLF / TRC / CSV / J1939 / DBC / CSV 导出测试
 ```
 
 ## 测试
