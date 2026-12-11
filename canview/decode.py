@@ -160,21 +160,36 @@ def decode_signal(store, key, msg: Message, sig: Signal) -> np.ndarray:
     return phys
 
 
-def latest_values(store, key, msg: Message) -> dict[str, tuple[int, float, bool]]:
-    """只解最后一帧，给信号表显示当前值。返回 名字 → (原始值, 物理值, 是否有效)。"""
-    data = store.data(key)
-    if len(data) == 0:
-        return {}
-    last = data[-1:]
+def _values_from_row(row: np.ndarray, msg: Message) -> dict[str, tuple[int, float, bool]]:
+    """解一行数据的全部信号，返回 名字 → (原始值, 物理值, 是否有效)。"""
     switch_sig = mux_signal(msg)
-    switch_raw = int(extract_raw(last, switch_sig)[0]) if switch_sig is not None else None
+    switch_raw = int(extract_raw(row, switch_sig)[0]) if switch_sig is not None else None
 
     result = {}
     for sig in msg.signals:
-        raw = int(extract_raw(last, sig)[0])
+        raw = int(extract_raw(row, sig)[0])
         valid = True
         if switch_sig is not None and sig.mux_value is not None:
             valid = switch_raw == sig.mux_value
         phys = float(to_phys(np.array([raw], dtype=np.uint64), sig)[0])
         result[sig.name] = (raw, phys, valid)
     return result
+
+
+def latest_values(store, key, msg: Message) -> dict[str, tuple[int, float, bool]]:
+    """只解最后一帧，给信号表显示当前值。返回 名字 → (原始值, 物理值, 是否有效)。"""
+    data = store.data(key)
+    if len(data) == 0:
+        return {}
+    return _values_from_row(data[-1:], msg)
+
+
+def values_at(store, key, msg: Message, t: float) -> dict[str, tuple[int, float, bool]]:
+    """解 t 时刻之前最近一帧，回放时信号表用。t 之前的帧不存在时返回空。"""
+    times = store.times(key)
+    if len(times) == 0:
+        return {}
+    index = int(np.searchsorted(times, t, 'right')) - 1
+    if index < 0:
+        return {}
+    return _values_from_row(store.data(key)[index:index + 1], msg)

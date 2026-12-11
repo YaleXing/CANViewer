@@ -10,7 +10,7 @@ import numpy as np
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from .dbc import Database, Message
-from .decode import decode_signal, latest_values, mux_signal, extract_raw, to_int, to_phys
+from .decode import decode_signal, latest_values, mux_signal, extract_raw, to_int, to_phys, values_at
 from .loader import Loader
 from .store import FrameStore
 from .ui_plot import PlotPanel
@@ -19,6 +19,9 @@ from .utils import format_bytes, format_span, format_time, format_value
 APP_NAME = 'CAN 信号分析仪'
 ORG = 'CANViewer'
 MAX_RECENT = 10
+# 信号表里有效 / 无效（复用组不匹配）值的颜色
+VALID_VALUE_COLOR = QtGui.QColor('#222222')
+INVALID_VALUE_COLOR = QtGui.QColor('#aaaaaa')
 
 
 class SortItem(QtWidgets.QTableWidgetItem):
@@ -297,6 +300,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self._rebuilding = False
         self._populating_signals = False
         self._msg_search: dict[object, str] = {}
+        # 回放状态：当前时间、计时器、上次节拍的时间
+        self._play_time = 0.0
+        self._play_last_index = None
+        self._play_timer = QtCore.QTimer(self)
+        self._play_timer.setInterval(40)
+        self._play_timer.timeout.connect(self._on_play_tick)
+        self._play_clock = QtCore.QElapsedTimer()
         self._settings = QtCore.QSettings(ORG, 'CANViewer')
         self.auto_dbc = self._settings.value('auto_dbc', True, type=bool)
         self.last_dir = self._settings.value('last_dir', '', type=str)
@@ -418,7 +428,43 @@ class MainWindow(QtWidgets.QMainWindow):
         right.setChildrenCollapsible(False)
         self.plot_panel = PlotPanel()
         self.plot_panel.curves_cleared.connect(self._sync_signal_checks)
-        right.addWidget(self.plot_panel)
+
+        # 曲线下面一条回放控制：播放/停止、倍速、时间滑条
+        play_box = QtWidgets.QWidget()
+        play_layout = QtWidgets.QHBoxLayout(play_box)
+        play_layout.setContentsMargins(4, 0, 4, 2)
+        play_layout.setSpacing(4)
+        self.btn_play = QtWidgets.QToolButton()
+        self.btn_play.setText('播放')
+        self.btn_play.setToolTip('按时间回放记录，曲线上的红线跟着走')
+        self.btn_stop = QtWidgets.QToolButton()
+        self.btn_stop.setText('停止')
+        self.combo_speed = QtWidgets.QComboBox()
+        for text in ('0.1x', '0.5x', '1x', '2x', '5x', '10x'):
+            self.combo_speed.addItem(text)
+        self.combo_speed.setCurrentText('1x')
+        self.combo_speed.setToolTip('回放倍速')
+        self.slider_play = QtWidgets.QSlider(QtCore.Qt.Horizontal)
+        self.slider_play.setRange(0, 10000)
+        self.slider_play.setToolTip('拖动跳到任意时刻')
+        self.lbl_play = QtWidgets.QLabel('回放 0 / 0 s')
+        self.lbl_play.setStyleSheet('color:#666;')
+        play_layout.addWidget(self.btn_play)
+        play_layout.addWidget(self.btn_stop)
+        play_layout.addWidget(self.combo_speed)
+        play_layout.addWidget(self.slider_play, 1)
+        play_layout.addWidget(self.lbl_play)
+        self.btn_play.clicked.connect(self._toggle_play)
+        self.btn_stop.clicked.connect(self._stop_play)
+        self.slider_play.valueChanged.connect(self._on_play_slider)
+
+        plot_box = QtWidgets.QWidget()
+        plot_layout = QtWidgets.QVBoxLayout(plot_box)
+        plot_layout.setContentsMargins(0, 0, 0, 0)
+        plot_layout.setSpacing(0)
+        plot_layout.addWidget(self.plot_panel, 1)
+        plot_layout.addWidget(play_box)
+        right.addWidget(plot_box)
 
         signal_box = QtWidgets.QWidget()
         signal_layout = QtWidgets.QVBoxLayout(signal_box)
@@ -610,6 +656,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.store = store
         self._rebuild_message_table()
         self._update_status()
+        self._update_play_range()
         if cancelled:
             self.statusBar().showMessage('读取已取消，保留已加载的部分', 6000)
         else:
@@ -833,6 +880,105 @@ class MainWindow(QtWidgets.QMainWindow):
         if t1 > t0:
             self.plot_panel.focus_time(t0, t1)
 
+    # ------------------------------------------------------------------ 回放
+    def _play_range(self):
+        if self.store.frame_count == 0:
+            return 0.0, 0.0
+        return float(self.store.t_min), float(self.store.t_max)
+
+    def _update_play_range(self):
+        """记录变了之后重置回放：回到起点、停在暂停状态。"""
+        self._play_timer.stop()
+        self.btn_play.setText('播放')
+        self._play_last_index = None
+        t0, t1 = self._play_range()
+        self._play_time = t0
+        self.plot_panel.hide_playhead()
+        self.slider_play.blockSignals(True)
+        self.slider_play.setValue(0)
+        self.slider_play.blockSignals(False)
+        self.lbl_play.setText('回放 %s / %s' % (format_time(t0, 2), format_time(t1, 2)))
+
+    def _toggle_play(self):
+        if self._play_timer.isActive():
+            self._play_timer.stop()
+            self.btn_play.setText('播放')
+            return
+        t0, t1 = self._play_range()
+        if t1 <= t0:
+            return
+        if self._play_time >= t1:
+            self._play_time = t0
+        self._play_clock.restart()
+        self._play_timer.start()
+        self.btn_play.setText('暂停')
+
+    def _stop_play(self):
+        self._play_timer.stop()
+        self.btn_play.setText('播放')
+        t0, _ = self._play_range()
+        self._set_play_time(t0, force=True)
+
+    def _on_play_tick(self):
+        t0, t1 = self._play_range()
+        if t1 <= t0:
+            self._stop_play()
+            return
+        elapsed = self._play_clock.restart() / 1000.0
+        speed = float(self.combo_speed.currentText().rstrip('x'))
+        t = self._play_time + elapsed * speed
+        if t >= t1:
+            t = t1
+            self._play_timer.stop()
+            self.btn_play.setText('播放')
+        self._set_play_time(t)
+
+    def _on_play_slider(self, value):
+        t0, t1 = self._play_range()
+        if t1 > t0:
+            self._set_play_time(t0 + (t1 - t0) * value / 10000.0)
+
+    def _set_play_time(self, t, force=False):
+        t0, t1 = self._play_range()
+        if t1 <= t0:
+            return
+        t = min(max(t, t0), t1)
+        self._play_time = t
+        self.plot_panel.set_playhead(t)
+        self.lbl_play.setText('回放 %s / %s' % (format_time(t, 2), format_time(t1, 2)))
+        value = int(round((t - t0) / (t1 - t0) * 10000))
+        self.slider_play.blockSignals(True)
+        self.slider_play.setValue(value)
+        self.slider_play.blockSignals(False)
+        self._update_signal_values_at(t, force=force)
+
+    def _update_signal_values_at(self, t, force=False):
+        """回放时只刷新当前报文的值列，帧序号没变就不动。"""
+        key = self.current_key
+        if key is None:
+            return
+        times = self.store.times(key)
+        if len(times) == 0:
+            return
+        index = int(np.searchsorted(times, t, 'right')) - 1
+        if index < 0:
+            return
+        if not force and index == self._play_last_index:
+            return
+        self._play_last_index = index
+        msg = self.db.get(key[2], key[1])
+        if msg is None:
+            return
+        values = values_at(self.store, key, msg, t)
+        for row, sig in enumerate(msg.signals):
+            raw, phys, valid = values.get(sig.name, (None, None, False))
+            raw_text, phys_text = self._signal_text(sig, raw, phys, valid)
+            for col, text in ((1, raw_text), (2, phys_text)):
+                item = self.sig_table.item(row, col)
+                if item is not None:
+                    item.setText(text)
+                    item.setForeground(VALID_VALUE_COLOR if valid else INVALID_VALUE_COLOR)
+
     # ------------------------------------------------------------------ 信号表
     def _display_name(self, key, msg: Message | None, sig_name: str) -> str:
         base = '%s.%s' % (msg.name if msg else ('0x%X' % key[2]), sig_name)
@@ -840,8 +986,20 @@ class MainWindow(QtWidgets.QMainWindow):
             base = 'CH%d:%s' % (key[0], base)
         return base
 
+    @staticmethod
+    def _signal_text(sig, raw, phys, valid):
+        """原始值/物理值的显示文本，信号表和回放共用。"""
+        raw_text = str(raw) if raw is not None and valid else '—'
+        if sig.values and raw is not None and valid:
+            text = sig.value_text(raw)
+            phys_text = '%s（%s）' % (format_value(phys), text) if text is not None else format_value(phys)
+        else:
+            phys_text = format_value(phys) if valid else '—'
+        return raw_text, phys_text
+
     def _show_signals(self, key):
         msg = self.db.get(key[2], key[1])
+        self._play_last_index = None
         self._populating_signals = True
         self.sig_table.setRowCount(0)
         if msg is None:
@@ -887,12 +1045,7 @@ class MainWindow(QtWidgets.QMainWindow):
             name_item.setToolTip(tip)
             self.sig_table.setItem(row, 0, name_item)
 
-            raw_text = str(raw) if raw is not None and valid else '—'
-            if sig.values and raw is not None and valid:
-                text = sig.value_text(raw)
-                phys_text = '%s（%s）' % (format_value(phys), text) if text is not None else format_value(phys)
-            else:
-                phys_text = format_value(phys) if valid else '—'
+            raw_text, phys_text = self._signal_text(sig, raw, phys, valid)
             range_text = ''
             if sig.minimum is not None or sig.maximum is not None:
                 range_text = '[%s|%s]' % (format_value(sig.minimum), format_value(sig.maximum))
@@ -908,7 +1061,9 @@ class MainWindow(QtWidgets.QMainWindow):
                 else:
                     item.setTextAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
                 if not valid:
-                    item.setForeground(QtGui.QColor('#aaaaaa'))
+                    item.setForeground(INVALID_VALUE_COLOR)
+                else:
+                    item.setForeground(VALID_VALUE_COLOR)
                 if col == 6:
                     item.setToolTip(sig.comment)
                 self.sig_table.setItem(row, col, item)
@@ -1103,6 +1258,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.lbl_message.setText('选择一个报文查看信号')
         self._rebuild_message_table()
         self._update_status()
+        self._update_play_range()
 
     def _update_status(self):
         parts = []

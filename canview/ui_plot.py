@@ -121,6 +121,13 @@ class PlotPanel(QtWidgets.QWidget):
         self.plot.addItem(self.cursor_a, ignoreBounds=True)
         self.plot.addItem(self.cursor_b, ignoreBounds=True)
 
+        # 回放竖线：跟着播放时间走，不能拖动
+        self.playhead = pg.InfiniteLine(angle=90, movable=False,
+                                        pen=pg.mkPen('#f56c6c', width=1.5))
+        self.playhead.setZValue(99)
+        self.plot.addItem(self.playhead, ignoreBounds=True)
+        self.playhead.hide()
+
         self.lbl_cursor = QtWidgets.QLabel('A —    B —    Δ —')
         self.lbl_cursor.setStyleSheet('padding:2px 6px; color:#333;')
         self.cursor_table = QtWidgets.QTableWidget(0, 4)
@@ -228,6 +235,15 @@ class PlotPanel(QtWidgets.QWidget):
     def visible_range(self) -> tuple[float, float]:
         (x0, x1), _ = self.plot.viewRange()
         return float(x0), float(x1)
+
+    # ------------------------------------------------------------------ 回放
+    def set_playhead(self, t: float) -> None:
+        """把回放竖线挪到 t 并显示。"""
+        self.playhead.setValue(t)
+        self.playhead.show()
+
+    def hide_playhead(self) -> None:
+        self.playhead.hide()
 
     # ------------------------------------------------------------------ 内部
     def _schedule_refresh(self, *args) -> None:
