@@ -2,6 +2,7 @@
 """程序入口。直接 python -m canview 或 python run.py。"""
 from __future__ import annotations
 
+import multiprocessing
 import os
 import sys
 
@@ -13,6 +14,8 @@ from .ui_main import MainWindow
 
 
 def main(argv=None) -> int:
+    # 打包成 exe 后，多进程解析要靠它区分主进程和子进程
+    multiprocessing.freeze_support()
     argv = list(sys.argv if argv is None else argv)
     QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling, True)
     QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps, True)

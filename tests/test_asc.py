@@ -110,10 +110,24 @@ def test_segments_same_date():
     assert list(store.times((1, False, 0x100))) == [0.0, 5.0, 5.0, 10.0]
 
 
+def test_segments_parallel():
+    """多进程解析和顺序解析结果一致。"""
+    a = write('par_a.asc', 'date Mon Dec 08 09:00:00 2026\nbase hex  timestamps absolute\n'
+              '0.0 1 100 Rx d 8 01 00 00 00 00 00 00 00\n2.0 1 100 Rx d 8 02 00 00 00 00 00 00 00\n')
+    b = write('par_b.asc', 'date Mon Dec 08 09:00:10 2026\nbase hex  timestamps absolute\n'
+              '0.0 1 100 Rx d 8 03 00 00 00 00 00 00 00\n2.0 1 100 Rx d 8 04 00 00 00 00 00 00 00\n')
+    store = FrameStore()
+    Loader([a, b], store, parallel=True)._run()
+    print('parallel seg times', store.times((1, False, 0x100)))
+    assert list(store.times((1, False, 0x100))) == [0.0, 2.0, 10.0, 12.0]
+    assert store.frame_count == 4
+
+
 if __name__ == '__main__':
     test_fd_remote()
     test_bom_0x_date()
     test_fd_0x_id()
     test_segments_by_date()
     test_segments_same_date()
+    test_segments_parallel()
     print('ASC OK')

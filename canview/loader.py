@@ -1,55 +1,26 @@
 # -*- coding: utf-8 -*-
-"""后台读文件。GUI 只负责显示进度，不参与解析。"""
+"""后台读文件。GUI 只负责显示进度，不参与解析。
+
+多个文件时默认用多进程并行解析（每个文件一个子进程），主进程按文件顺序合并；
+重叠的分段仍然顺序拼接，保证同一时刻不会出现两组数据。
+"""
 from __future__ import annotations
 
+import multiprocessing
 import os
 import traceback
 
 from PyQt5 import QtCore
 
-from .asc import AscReader, parse_date_line
-from .blf import BlfReader, parse_file_header
-from .csv_log import CsvOptions, CsvReader, sniff_csv
+from .asc import Batch
+from .csv_log import CsvOptions
+from .parallel import parse_file
+from .readers import open_reader, probe_start_datetime
 from .store import FileInfo, FrameStore
-from .trc import TrcReader, start_datetime_from_header
 from .utils import natural_key
 
-
-def probe_start_datetime(path: str):
-    """只读文件头，取出起始时间。ASC 看 date 行，BLF 看 SYSTEMTIME，TRC 看 $STARTTIME。"""
-    try:
-        with open(path, 'rb') as fh:
-            head = fh.read(128 * 1024)
-    except OSError:
-        return None
-    if head[:4] == b'LOGG':
-        return parse_file_header(head)[1]
-    for line in head.splitlines():
-        if line.startswith(b'\xef\xbb\xbf'):
-            line = line[3:]
-        line = line.lstrip()
-        if line.startswith(b'date'):
-            return parse_date_line(line)
-    return start_datetime_from_header(head)
-
-
-def open_reader(path: str, progress=None, cancel=None, csv_options=None):
-    """按文件头和扩展名选解析器：BLF / TRC / CSV / ASCII 文本。"""
-    try:
-        with open(path, 'rb') as fh:
-            magic = fh.read(4)
-    except OSError:
-        magic = b''
-    lower = path.lower()
-    if magic == b'LOGG':
-        return BlfReader(path, progress=progress, cancel=cancel)
-    if lower.endswith('.trc'):
-        return TrcReader(path, progress=progress, cancel=cancel)
-    if lower.endswith('.csv'):
-        if csv_options is None:
-            csv_options = sniff_csv(path).options
-        return CsvReader(path, csv_options, progress=progress, cancel=cancel)
-    return AscReader(path, progress=progress, cancel=cancel)
+# 并行时最多开这么多进程，再多内存和重复导入的开销就不划算了
+MAX_WORKERS = 8
 
 
 def sort_recordings(paths: list[str]) -> list[tuple[str, object]]:
@@ -68,11 +39,12 @@ class Loader(QtCore.QThread):
     failed = QtCore.pyqtSignal(str)
 
     def __init__(self, paths: list[str], store: FrameStore | None = None, parent=None,
-                 csv_options: CsvOptions | None = None):
+                 csv_options: CsvOptions | None = None, parallel: bool = True):
         super().__init__(parent)
         self.paths = list(paths)
         self.store = store if store is not None else FrameStore()
         self.csv_options = csv_options
+        self.parallel = parallel
         self._cancel = False
         self.new_frames = 0
         self.new_unknown = 0
@@ -98,24 +70,60 @@ class Loader(QtCore.QThread):
 
         sizes = [os.path.getsize(path) for path, _ in files]
         total = sum(sizes)
-        done_base = 0
 
-        # 有 date 的文件用绝对时间对齐，没有的接在上一份后面
+        # 有 date 的文件用绝对时间对齐
         dated = [dt for _, dt in files if dt is not None]
         if store.base_datetime is None and dated:
             store.base_datetime = min(dated)
+
+        workers = min(len(files), os.cpu_count() or 1, MAX_WORKERS)
+        if self.parallel and len(files) > 1 and workers > 1:
+            self._run_parallel(files, sizes, total, workers)
+        else:
+            self._run_sequential(files, sizes, total)
+        store.finalize()
+        self.done.emit(store, self._cancel)
+
+    @staticmethod
+    def _offset(dt, base, prev_end: float) -> float:
+        """有日期的按绝对时间对齐；没有日期或和上一份重叠的，接在上一份后面。"""
+        offset = None
+        if dt is not None and base is not None:
+            offset = (dt - base).total_seconds()
+        if offset is None or offset < prev_end:
+            offset = prev_end
+        return offset
+
+    def _record(self, path: str, size: int, frames: int, unknown: int, fd: int,
+                remote: int, first_t, last_t, prev_end: float, start_datetime) -> float:
+        """登记一份文件的信息，返回新的 prev_end。"""
+        end = last_t if last_t is not None else prev_end
+        self.new_frames += frames
+        self.new_unknown += unknown
+        self.new_fd += fd
+        self.new_remote += remote
+        self.store.files.append(FileInfo(
+            path=path,
+            frames=frames,
+            t_start=first_t if first_t is not None else prev_end,
+            t_end=end,
+            size=size,
+            start_datetime=start_datetime,
+        ))
+        return end
+
+    # ------------------------------------------------------------------ 顺序读
+    def _run_sequential(self, files, sizes, total) -> None:
+        store = self.store
         base = store.base_datetime
         prev_end = store.t_max if store.frame_count else 0.0
+        done_base = 0
 
         for index, ((path, dt), size) in enumerate(zip(files, sizes)):
             if self._cancel:
                 break
             name = os.path.basename(path)
-            offset = None
-            if dt is not None and base is not None:
-                offset = (dt - base).total_seconds()
-            if offset is None or offset < prev_end:
-                offset = prev_end
+            offset = self._offset(dt, base, prev_end)
 
             def on_progress(lines, frames, pos, _base=done_base, _idx=index, _name=name):
                 text = '读取 %d/%d：%s · 已解析 %s 帧' % (
@@ -133,25 +141,57 @@ class Loader(QtCore.QThread):
                 last_t = float(batch.time[-1]) + offset
                 store.add_batch(batch, offset)
 
-            end = last_t if last_t is not None else prev_end
-            self.new_frames += reader.frames
-            self.new_unknown += reader.unknown
-            self.new_fd += reader.fd_frames
-            self.new_remote += reader.remote_frames
-            store.files.append(FileInfo(
-                path=path,
-                frames=reader.frames,
-                t_start=first_t if first_t is not None else prev_end,
-                t_end=end,
-                size=size,
-                start_datetime=reader.start_datetime,
-            ))
-            prev_end = end
+            prev_end = self._record(path, size, reader.frames, reader.unknown,
+                                    reader.fd_frames, reader.remote_frames,
+                                    first_t, last_t, prev_end, reader.start_datetime)
             done_base += size
             self.progress.emit(done_base, total, '读取 %d/%d：%s · 完成' % (
                 index + 1, len(files), name))
             if self._cancel:
                 break
 
-        store.finalize()
-        self.done.emit(store, self._cancel)
+    # ------------------------------------------------------------------ 并行读
+    def _run_parallel(self, files, sizes, total, workers: int) -> None:
+        store = self.store
+        base = store.base_datetime
+        prev_end = store.t_max if store.frame_count else 0.0
+        done_base = 0
+
+        context = multiprocessing.get_context('spawn')
+        pool = context.Pool(processes=workers)
+        aborted = False
+        try:
+            jobs = [(path, self.csv_options) for path, _ in files]
+            for index, result in enumerate(pool.imap(parse_file, jobs)):
+                if self._cancel:
+                    aborted = True
+                    break
+                if 'error' in result:
+                    aborted = True
+                    raise RuntimeError(result['error'])
+
+                path, dt = files[index]
+                size = sizes[index]
+                name = os.path.basename(path)
+                offset = self._offset(dt, base, prev_end)
+                if len(result['time']):
+                    batch = Batch(time=result['time'], can_id=result['can_id'],
+                                  ext=result['ext'], channel=result['channel'],
+                                  dlc=result['dlc'], data=result['data'])
+                    store.add_batch(batch, offset)
+                    first_t = float(batch.time[0]) + offset
+                    last_t = float(batch.time[-1]) + offset
+                else:
+                    first_t = last_t = None
+                prev_end = self._record(path, size, result['frames'], result['unknown'],
+                                        result['fd'], result['remote'], first_t,
+                                        last_t, prev_end, result['start_datetime'])
+                done_base += size
+                self.progress.emit(done_base, total, '读取 %d/%d：%s · 完成（%d 进程并行）' % (
+                    index + 1, len(files), name, workers))
+        finally:
+            if aborted or self._cancel:
+                pool.terminate()
+            else:
+                pool.close()
+            pool.join()
