@@ -1121,7 +1121,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 v = decode_signal(self.store, key, msg, sig)
             finally:
                 QtWidgets.QApplication.restoreOverrideCursor()
-            if not self.plot_panel.add_curve(curve_key, self._display_name(key, msg, sig_name), t, v):
+            if not self.plot_panel.add_curve(curve_key, self._display_name(key, msg, sig_name),
+                                             t, v, sig.unit):
                 self._set_signal_checked(item, False)
         else:
             self.plot_panel.remove_curve(curve_key)
