@@ -98,6 +98,7 @@ class PlotPanel(QtWidgets.QWidget):
         self._cursor_lines: list[tuple] = []
         self._play_lines: list = []
         self._gap_items: list = []
+        self._row_labels: list = []
         self._syncing = False
 
         self.setWindowTitle('曲线')
@@ -199,6 +200,7 @@ class PlotPanel(QtWidgets.QWidget):
             self._cursor_lines = []
             self._play_lines = []
             self._gap_items = []
+            self._row_labels = []
 
             curves = list(self.curves.values())
             stacked = self.chk_stack.isChecked()
@@ -246,10 +248,15 @@ class PlotPanel(QtWidgets.QWidget):
                 for row, curve in enumerate(curves):
                     plot = self.plots[row]
                     plot.addItem(curve.item)
-                    label = curve.name + ((' [%s]' % curve.unit) if curve.unit else '')
-                    if len(label) > 32:
-                        label = label[:30] + '…'
-                    plot.setLabel('left', label)
+                    # 名字画在图里，不用左侧轴标签（旋转的长文字会压到相邻行）
+                    plot.setLabel('left', '')
+                    axis = plot.getAxis('left')
+                    axis.setPen(pg.mkPen(curve.color))
+                    axis.setTextPen(pg.mkPen(curve.color))
+                    text = pg.TextItem(color=curve.color, anchor=(0, 0))
+                    text.setZValue(50)
+                    plot.addItem(text, ignoreBounds=True)
+                    self._row_labels.append(text)
             else:
                 plot = self.plots[0]
                 for curve in curves:
@@ -456,6 +463,19 @@ class PlotPanel(QtWidgets.QWidget):
                 plot.addItem(region, ignoreBounds=True)
                 self._gap_items.append((plot, region))
             gaps.update(positions)
+
+        # 分屏时每行左上角写信号名，跟着可见范围走
+        if stacked:
+            for index, curve in enumerate(self.curves.values()):
+                if index >= len(self._row_labels):
+                    break
+                (x0v, x1v), (y0v, y1v) = self.plots[index].viewRange()
+                name = curve.name + ((' [%s]' % curve.unit) if curve.unit else '')
+                if len(name) > 40:
+                    name = name[:38] + '…'
+                label = self._row_labels[index]
+                label.setText(name)
+                label.setPos(x0v + (x1v - x0v) * 0.004, y1v - (y1v - y0v) * 0.03)
 
         text = '%d 条曲线' % len(self.curves)
         if stacked:
