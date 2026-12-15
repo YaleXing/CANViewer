@@ -39,6 +39,14 @@ build_exe.bat
 
 生成在 `dist\CANViewer\CANViewer.exe`，整个目录拷走就能跑。
 
+试用版：
+
+```bat
+build_trial.bat
+```
+
+生成在 `dist\CANViewerTrial\CANViewerTrial.exe`，到期时间写在 `run_trial.py` 里，到期后启动直接退出、不弹提示。
+
 ## 使用步骤
 
 1. `文件 → 打开记录`，选一个或多个记录文件（分段文件可以一次全选），或者直接拖进窗口。

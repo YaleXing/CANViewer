@@ -1347,4 +1347,5 @@ class MainWindow(QtWidgets.QMainWindow):
             '<p>离线 CAN / CAN FD 记录分析工具。</p>'
             '<p>读取 ASC 记录，按 DBC 解码信号，画曲线、看游标、导出 CSV。</p>'
             '<p>纯 Python + PyQt5 + pyqtgraph + numpy，不依赖任何 CAN 硬件。</p>'
+            '<p>作者：xingb　微信：Yalexb</p>'
             % APP_NAME)

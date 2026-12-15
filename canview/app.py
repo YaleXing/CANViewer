@@ -10,6 +10,7 @@ from PyQt5 import QtCore, QtWidgets
 
 import pyqtgraph as pg
 
+from . import trial
 from .ui_main import MainWindow
 
 
@@ -31,6 +32,10 @@ def main(argv=None) -> int:
     app.setFont(font)
 
     pg.setConfigOptions(antialias=False, background='w', foreground='#222222')
+
+    if trial.is_expired():
+        # 到期后不弹任何提示，直接退出
+        return 1
 
     window = MainWindow()
     window.show()
