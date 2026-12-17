@@ -615,7 +615,11 @@ class MainWindow(QtWidgets.QMainWindow):
             '正在读取记录...', '取消', 0, 100, self)
         self._progress.setWindowTitle('读取记录')
         self._progress.setWindowModality(QtCore.Qt.WindowModal)
-        self._progress.setMinimumDuration(200)
+        # 立刻弹出来：多进程启动要一两秒，等第一条进度信号再显示就太晚了
+        self._progress.setMinimumDuration(0)
+        self._progress.setValue(0)
+        self._progress.show()
+        self._progress.setLabelText('正在启动解析...')
         self._progress.setAutoClose(False)
         self._progress.canceled.connect(self._cancel_loading)
         self.act_open.setEnabled(False)

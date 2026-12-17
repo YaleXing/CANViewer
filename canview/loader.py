@@ -158,6 +158,8 @@ class Loader(QtCore.QThread):
         done_base = 0
 
         context = multiprocessing.get_context('spawn')
+        # 先报一句，进度窗口马上有内容，不用等第一个文件读完
+        self.progress.emit(0, total, '正在启动 %d 个解析进程...' % workers)
         pool = context.Pool(processes=workers)
         aborted = False
         try:
