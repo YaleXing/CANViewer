@@ -39,13 +39,15 @@ build_exe.bat
 
 生成在 `dist\CANViewer\CANViewer.exe`，整个目录拷走就能跑。
 
-试用版：
+试用版（带到期时间）：
 
 ```bat
-build_trial.bat
+build_26.bat
 ```
 
-生成在 `dist\CANViewerTrial\CANViewerTrial.exe`，到期时间写在 `run_trial.py` 里，到期后启动直接退出、不弹提示。
+生成在 `dist\CANViewer26\CANViewer26.exe`，到期时间在 `run_trial.py` 里改：
+`trial.DEADLINE = datetime.datetime(2027, 1, 15, 23, 59, 59)`，
+到期后启动直接退出、不弹提示。
 
 ## 使用步骤
 

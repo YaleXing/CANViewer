@@ -1,8 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller 打包配置（30 天试用版）。
+"""PyInstaller 打包配置（带到期时间的版本，名字后缀 26）。
 
-用 build_trial.bat 生成 dist\CANViewerTrial\CANViewerTrial.exe，
-到期时间在 run_trial.py 里写死。
+用 build_26.bat 生成 dist\CANViewer26\CANViewer26.exe，
+到期时间在 run_trial.py 里改。
 """
 
 block_cipher = None
@@ -29,7 +29,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='CANViewerTrial',
+    name='CANViewer26',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -49,5 +49,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name='CANViewerTrial',
+    name='CANViewer26',
 )
