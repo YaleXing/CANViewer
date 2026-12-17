@@ -302,6 +302,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._rebuilding = False
         self._populating_signals = False
         self._msg_search: dict[object, str] = {}
+        self._msg_keys: list = []
         # 回放状态：当前时间、计时器、上次节拍的时间
         self._play_time = 0.0
         self._play_last_index = None
@@ -775,20 +776,58 @@ class MainWindow(QtWidgets.QMainWindow):
         self.auto_dbc = checked
 
     # ------------------------------------------------------------------ 报文表
+    MAX_MESSAGE_ROWS = 2000  # 表格最多渲染这么多行，其余靠过滤框查
+
     def _rebuild_message_table(self):
+        keys = self.store.keys()
+        keys.sort(key=lambda k: (k[0], 1 if k[1] else 0, k[2]))
+        self._msg_keys = keys
+        # 只有 DBC 里定义过的报文需要预先拼搜索串，其余按 ID + 通道现拼
+        self._msg_search = {}
+        for key in keys:
+            msg = self.db.get(key[2], key[1])
+            if msg is None:
+                continue
+            parts = [msg.name, 'ch%d' % key[0], msg.comment, msg.sender,
+                     ('0x%08X' if key[1] else '0x%03X') % key[2],
+                     '0x%X' % key[2], '%X' % key[2]]
+            for sig in msg.signals:
+                parts.extend((sig.name, sig.comment, sig.unit))
+            self._msg_search[key] = ' '.join(p for p in parts if p).lower()
+        self._populate_message_table()
+
+    def _haystack(self, key) -> str:
+        """过滤框的搜索文本：DBC 报文用预拼的，其它用 ID + 通道。
+
+        ID 同时给补零和不补零两种写法，输 0x1A2B、1a2b、0x00001A2B 都能搜到。
+        """
+        text = self._msg_search.get(key)
+        if text is not None:
+            return text
+        id_text = ('0x%08X' if key[1] else '0x%03X') % key[2]
+        return ('%s 0x%X %X ch%d' % (id_text, key[2], key[2], key[0])).lower()
+
+    def _populate_message_table(self):
         self._rebuilding = True
         self.msg_table.setSortingEnabled(False)
-        keys = self.store.keys()
+        keys = self._msg_keys
         if not keys:
             self.msg_table.setRowCount(0)
-            self._msg_search = {}
             self.lbl_left.setText('尚未加载记录')
             self._rebuilding = False
             return
-        keys.sort(key=lambda k: (k[0], 1 if k[1] else 0, k[2]))
-        self._msg_search = {}
-        self.msg_table.setRowCount(len(keys))
-        for row, key in enumerate(keys):
+
+        text = self.edit_filter.text().strip().lower()
+        matches = [k for k in keys if text in self._haystack(k)] if text else list(keys)
+        total = len(matches)
+        capped = total > self.MAX_MESSAGE_ROWS
+        if capped:
+            # 表格只渲染一部分，优先保留帧数多的报文
+            matches.sort(key=lambda k: -self.store.count(k))
+            matches = matches[:self.MAX_MESSAGE_ROWS]
+
+        self.msg_table.setRowCount(len(matches))
+        for row, key in enumerate(matches):
             msg = self.db.get(key[2], key[1])
             name = msg.name if msg else '—'
             id_text = ('0x%08X' if key[1] else '0x%03X') % key[2]
@@ -797,7 +836,6 @@ class MainWindow(QtWidgets.QMainWindow):
             dlcs = self.store.dlc(key)
             dlc_text = str(int(dlcs.min())) if dlcs.min() == dlcs.max() else '%d~%d' % (
                 int(dlcs.min()), int(dlcs.max()))
-            tooltip = ''
             if msg is not None:
                 tooltip = '发送：%s' % (msg.sender or '-')
                 if msg.comment:
@@ -816,15 +854,6 @@ class MainWindow(QtWidgets.QMainWindow):
                 item.setToolTip(tooltip)
             if msg is None:
                 name_item.setForeground(QtGui.QColor('#999999'))
-                self._msg_search[key] = ('%s ch%d' % (id_text, key[0])).lower()
-            else:
-                parts = [msg.name, id_text, 'ch%d' % key[0],
-                         msg.comment, msg.sender]
-                for sig in msg.signals:
-                    parts.append(sig.name)
-                    parts.append(sig.comment)
-                    parts.append(sig.unit)
-                self._msg_search[key] = ' '.join(parts).lower()
             self.msg_table.setItem(row, 0, channel_item)
             self.msg_table.setItem(row, 1, id_item)
             self.msg_table.setItem(row, 2, name_item)
@@ -832,12 +861,20 @@ class MainWindow(QtWidgets.QMainWindow):
             self.msg_table.setItem(row, 4, period_item)
             self.msg_table.setItem(row, 5, dlc_item)
         self.msg_table.setSortingEnabled(True)
-        self.msg_table.sortItems(1, QtCore.Qt.AscendingOrder)
-        self._rebuilding = False
-        self.lbl_left.setText('%d 种报文 / %s 帧' % (len(keys), format(self.store.frame_count, ',')))
-        self._apply_filter()
+        if capped:
+            # 截断时按帧数从多到少排，最常用的报文在最上面
+            self.msg_table.sortItems(3, QtCore.Qt.DescendingOrder)
+        else:
+            self.msg_table.sortItems(1, QtCore.Qt.AscendingOrder)
 
-        # DBC 后加载时，保持原来选中的报文
+        note = ''
+        if capped:
+            note = '  ·  共 %d 种，只列帧数最多的 %d 种，用过滤框找其它' % (
+                total, self.MAX_MESSAGE_ROWS)
+        self.lbl_left.setText('%d 种报文 / %s 帧%s' % (
+            len(keys), format(self.store.frame_count, ','), note))
+
+        # 保持原来选中的报文；没有了就选第一行
         key = self.current_key
         row = self._row_for_key(key) if key is not None else -1
         if row < 0 and self.msg_table.rowCount():
@@ -847,6 +884,11 @@ class MainWindow(QtWidgets.QMainWindow):
             self.current_key = key
             self.msg_table.selectRow(row)
             self._show_signals(key)
+        else:
+            self.current_key = None
+            self.sig_table.setRowCount(0)
+            self.lbl_message.setText('选择一个报文查看信号')
+        self._rebuilding = False
 
     def _row_for_key(self, key):
         for row in range(self.msg_table.rowCount()):
@@ -860,20 +902,9 @@ class MainWindow(QtWidgets.QMainWindow):
         return item.data(QtCore.Qt.UserRole) if item is not None else None
 
     def _apply_filter(self):
-        text = self.edit_filter.text().strip().lower()
-        for row in range(self.msg_table.rowCount()):
-            if not text:
-                self.msg_table.setRowHidden(row, False)
-                continue
-            item = self.msg_table.item(row, 0)
-            key = item.data(QtCore.Qt.UserRole) if item is not None else None
-            haystack = self._msg_search.get(key, '')
-            if not haystack:
-                haystack = ' '.join(
-                    self.msg_table.item(row, col).text().lower()
-                    for col in range(self.msg_table.columnCount())
-                    if self.msg_table.item(row, col) is not None)
-            self.msg_table.setRowHidden(row, text not in haystack)
+        if self._rebuilding:
+            return
+        self._populate_message_table()
 
     def _current_message_key(self):
         row = self.msg_table.currentRow()
