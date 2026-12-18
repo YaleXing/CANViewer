@@ -9,6 +9,7 @@ import traceback
 import numpy as np
 from PyQt5 import QtCore, QtGui, QtWidgets
 
+from .brand import APP_NAME
 from .dbc import Database, Message
 from .decode import decode_signal, latest_values, mux_signal, extract_raw, to_int, to_phys, values_at
 from .loader import Loader
@@ -18,7 +19,6 @@ from .ui_j1939 import J1939Dialog
 from .ui_plot import PlotPanel
 from .utils import format_bytes, format_span, format_time, format_value
 
-APP_NAME = 'CAN 信号分析仪'
 ORG = 'CANViewer'
 MAX_RECENT = 10
 # 信号表里有效 / 无效（复用组不匹配）值的颜色

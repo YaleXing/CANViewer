@@ -16,6 +16,7 @@ import numpy as np
 import pyqtgraph as pg
 from PyQt5 import QtCore, QtWidgets
 
+from . import brand
 from .utils import format_time, format_value
 
 # 10 种区分度够用的颜色
@@ -133,6 +134,11 @@ class PlotPanel(QtWidgets.QWidget):
         bar.addWidget(self.chk_stack)
         bar.addWidget(self.chk_gaps)
         bar.addWidget(self.spin_gap)
+        if brand.HIDE_GAP_MARKING:
+            # 对外版本不暴露断档标记
+            self.chk_gaps.setChecked(False)
+            self.chk_gaps.hide()
+            self.spin_gap.hide()
         bar.addStretch(1)
         bar.addWidget(self.lbl_info)
 

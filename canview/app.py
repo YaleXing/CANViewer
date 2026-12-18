@@ -11,6 +11,7 @@ from PyQt5 import QtCore, QtWidgets
 import pyqtgraph as pg
 
 from . import trial
+from .brand import APP_NAME
 from .ui_main import MainWindow
 
 
@@ -24,7 +25,7 @@ def main(argv=None) -> int:
     app = QtWidgets.QApplication(argv)
     app.setOrganizationName('CANViewer')
     app.setApplicationName('CANViewer')
-    app.setApplicationDisplayName('CAN 信号分析仪')
+    app.setApplicationDisplayName(APP_NAME)
 
     font = app.font()
     font.setFamily('Microsoft YaHei UI')

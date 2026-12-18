@@ -49,6 +49,14 @@ build_26.bat
 `trial.DEADLINE = datetime.datetime(2027, 1, 15, 23, 59, 59)`，
 到期后启动直接退出、不弹提示。
 
+CANx 信号分析仪（名字和功能开关不同，限时 3 年、不显示断档标记）：
+
+```bat
+build_canx.bat
+```
+
+生成在 `dist\CANx\CANx.exe`。品牌名、到期时间在 `run_canx.py` 里改，界面开关在 `canview\brand.py`。
+
 ## 使用步骤
 
 1. `文件 → 打开记录`，选一个或多个记录文件（分段文件可以一次全选），或者直接拖进窗口。
