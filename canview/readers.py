@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+from . import native
 from .asc import AscReader, parse_date_line
 from .blf import BlfReader, parse_file_header
 from .csv_log import CsvReader, sniff_csv
@@ -45,4 +46,6 @@ def open_reader(path: str, progress=None, cancel=None, csv_options=None):
         if csv_options is None:
             csv_options = sniff_csv(path).options
         return CsvReader(path, csv_options, progress=progress, cancel=cancel)
+    if native.available():
+        return native.NativeAscReader(path, progress=progress, cancel=cancel)
     return AscReader(path, progress=progress, cancel=cancel)

@@ -3,13 +3,18 @@
 
 用 build_exe.bat 生成 dist\CANViewer\CANViewer.exe。
 """
+import os
 
 block_cipher = None
+
+# Rust 加速模块（可选，build_native.bat 生成）
+_rust = os.path.join('canview', '_rust.pyd')
+_binaries = [(_rust, 'canview')] if os.path.exists(_rust) else []
 
 a = Analysis(
     ['run.py'],
     pathex=[],
-    binaries=[],
+    binaries=_binaries,
     datas=[],
     hiddenimports=['pandas'],
     hookspath=[],

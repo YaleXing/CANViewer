@@ -10,8 +10,10 @@ import multiprocessing
 import os
 import traceback
 
+import numpy as np
 from PyQt5 import QtCore
 
+from . import native
 from .asc import Batch
 from .csv_log import CsvOptions
 from .parallel import parse_file
@@ -77,7 +79,10 @@ class Loader(QtCore.QThread):
             store.base_datetime = min(dated)
 
         workers = min(len(files), os.cpu_count() or 1, MAX_WORKERS)
-        if self.parallel and len(files) > 1 and workers > 1:
+        all_asc = all(path.lower().endswith('.asc') for path, _ in files)
+        if self.parallel and len(files) > 1 and workers > 1 and native.available() and all_asc:
+            self._run_threaded_native(files, sizes, total, workers)
+        elif self.parallel and len(files) > 1 and workers > 1:
             self._run_parallel(files, sizes, total, workers)
         else:
             self._run_sequential(files, sizes, total)
@@ -149,6 +154,60 @@ class Loader(QtCore.QThread):
                 index + 1, len(files), name))
             if self._cancel:
                 break
+
+    # ------------------------------------------------------------------ 并行读（Rust 线程）
+    def _run_threaded_native(self, files, sizes, total, workers: int) -> None:
+        """Rust 解析时释放 GIL，用线程池就能并行；按文件顺序合并，重叠分段顺序拼接。"""
+        from concurrent.futures import ThreadPoolExecutor
+
+        store = self.store
+        base = store.base_datetime
+        prev_end = store.t_max if store.frame_count else 0.0
+        done_base = 0
+        paths = [path for path, _ in files]
+        pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='canview-parse')
+        pending: dict[int, object] = {}
+        next_submit = 0
+
+        def submit_window(start_index: int) -> None:
+            nonlocal next_submit
+            limit = min(len(paths), start_index + workers)
+            while next_submit < limit:
+                pending[next_submit] = pool.submit(native.parse_asc_result, paths[next_submit])
+                next_submit += 1
+
+        aborted = False
+        try:
+            self.progress.emit(0, total, '正在启动 %d 个解析线程...' % workers)
+            for index, (path, dt) in enumerate(files):
+                if self._cancel:
+                    aborted = True
+                    break
+                submit_window(index)
+                res = pending.pop(index).result()
+                name = os.path.basename(path)
+                size = sizes[index]
+                offset = self._offset(dt, base, prev_end)
+                times = np.frombuffer(res['time'], dtype=np.float64)
+                if len(times):
+                    first_t = float(times[0]) + offset
+                    last_t = float(times[-1]) + offset
+                    for batch in native.iter_batches(res):
+                        store.add_batch(batch, offset)
+                else:
+                    first_t = last_t = None
+                prev_end = self._record(
+                    path, size, int(res['frames']), int(res['unknown']),
+                    int(res['fd']), int(res['remote']), first_t, last_t,
+                    prev_end, native.result_datetime(res))
+                del res
+                done_base += size
+                self.progress.emit(done_base, total, '读取 %d/%d：%s · 完成（%d 线程并行）' % (
+                    index + 1, len(files), name, workers))
+        finally:
+            for fut in pending.values():
+                fut.cancel()
+            pool.shutdown(wait=True, cancel_futures=True)
 
     # ------------------------------------------------------------------ 并行读
     def _run_parallel(self, files, sizes, total, workers: int) -> None:

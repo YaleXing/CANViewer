@@ -10,6 +10,7 @@ import zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from canview import native
 from canview.asc import AscReader
 from canview.blf import BlfReader
 from canview.loader import open_reader
@@ -146,8 +147,14 @@ def test_open_reader():
     with open(asc_path, 'w', newline='\n') as fh:
         fh.write('date Mon Dec 08 09:00:00 2026\nbase hex timestamps absolute\n'
                  '0.0 1 100 Rx d 8 01 00 00 00 00 00 00 00\n')
+    from canview.asc import AscReader
+    reader = open_reader(asc_path)
+    if native.available():
+        assert not isinstance(reader, AscReader)  # 有原生扩展时走 Rust
+    else:
+        assert isinstance(reader, AscReader)
+    assert list(reader) and reader.frames == 1
     assert isinstance(open_reader(blf_path), BlfReader)
-    assert isinstance(open_reader(asc_path), AscReader)
     print('open_reader OK')
 
 

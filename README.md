@@ -92,17 +92,26 @@ build_canx.bat
 
 ## 性能
 
-- 解析速度约 40~45 万行/秒，1 GB / 1700 万帧的 ASC 大约 50 秒
-- 多份文件默认多进程并行解析（最多 8 个进程）：6 份 312 MB 实测从 16.6 秒降到 5.2 秒（16 核机器）
+- Rust 原生解析器（`native/`，PyO3 扩展）：单份 65 MB / 128 万帧 ASC 约 0.25 秒（纯 Python 约 4 秒，快 16~18 倍）
+- 多文件用线程池并行（Rust 解析时释放 GIL）：6 份 362 MB 实测 1.3 秒（纯 Python 顺序 26 秒）；71 份 4 GB（7,937 万帧）约 17 秒
 - 内存只存时间、DLC 和数据字节：100 万帧约 16 MB，1700 万帧约 280 MB
 - 画曲线时只解码并抽稀可见时间段，不复制整份数据
 - CSV 用 pandas 写，100 万行、十几列大概几秒
+
+没编 Rust 扩展时会自动回退到纯 Python 解析（多文件仍用多进程并行）。编译方法：
+
+```bat
+build_native.bat
+```
+
+需要 Rust 工具链，产物是 `canview\_rust.pyd`（已 gitignore，不进仓库）。
 
 ## 目录
 
 ```
 canview/
   asc.py       ASC 解析（字节进，numpy 列出）
+  native.py    Rust 解析器封装（有 _rust.pyd 时启用）
   blf.py       BLF 二进制解析（LOBJ 对象、压缩容器）
   trc.py       PEAK TRC 解析（1.x / 2.x 列布局）
   csv_log.py   通用 CSV 列映射解析
@@ -118,6 +127,9 @@ canview/
   ui_j1939.py  J1939 报文浏览（PGN 汇总 + 明细）
   ui_main.py   主窗口、信号表、导出
   app.py       程序入口
+native/
+  Cargo.toml   Rust 扩展配置（PyO3）
+  src/lib.rs   ASC 解析加速（与 asc.py 逐帧一致）
 samples/
   demo.dbc / demo.asc                 入门演示：4 条报文、30 秒
   bms_demo.dbc / bms_demo.asc         电池包充电：扩展帧、复用、枚举、中文注释
@@ -127,7 +139,7 @@ samples/
   preview_*.png                       对应界面截图
 tests/
   run_all.py   依次运行全部回归脚本
-  test_*.py    ASC / BLF / TRC / CSV / J1939 / DBC / CSV 导出测试
+  test_*.py    ASC / BLF / TRC / CSV / J1939 / DBC / CSV 导出 / Rust 对照测试
 ```
 
 ## 测试

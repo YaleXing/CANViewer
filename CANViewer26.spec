@@ -4,13 +4,17 @@
 用 build_26.bat 生成 dist\CANViewer26\CANViewer26.exe，
 到期时间在 run_trial.py 里改。
 """
+import os
 
 block_cipher = None
+
+_rust = os.path.join('canview', '_rust.pyd')
+_binaries = [(_rust, 'canview')] if os.path.exists(_rust) else []
 
 a = Analysis(
     ['run_trial.py'],
     pathex=[],
-    binaries=[],
+    binaries=_binaries,
     datas=[],
     hiddenimports=['pandas'],
     hookspath=[],

@@ -2,6 +2,8 @@
 build/
 dist/
 *.egg-info/
+native/target/
+*.pyd
 
 # Python 缓存
 __pycache__/

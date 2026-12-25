@@ -3,13 +3,17 @@
 
 用 build_canx.bat 生成 dist\CANx\CANx.exe，到期时间在 run_canx.py 里改。
 """
+import os
 
 block_cipher = None
+
+_rust = os.path.join('canview', '_rust.pyd')
+_binaries = [(_rust, 'canview')] if os.path.exists(_rust) else []
 
 a = Analysis(
     ['run_canx.py'],
     pathex=[],
-    binaries=[],
+    binaries=_binaries,
     datas=[],
     hiddenimports=['pandas'],
     hookspath=[],
